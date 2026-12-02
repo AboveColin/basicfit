@@ -12,12 +12,27 @@ import base64
 import json
 import time
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
 import pytest_asyncio
 from aiohttp import ClientSession, web
 
-from basicfit import AuthManager, BasicFitClient, TokenSet
+from basicfit import AuthManager, BasicFitClient, BasicFitContentClient, TokenSet
+
+#: A real Contentful club response, written by scripts/record_contentful_clubs.py.
+RECORDED_CLUBS_PATH = Path(__file__).parent / "fixtures" / "contentful_clubs.json"
+
+
+def recorded_clubs_response() -> dict[str, Any]:
+    """Return the recorded ``SEARCH_CLUB_QUERY`` response, freshly parsed."""
+    return json.loads(RECORDED_CLUBS_PATH.read_text(encoding="utf-8"))
+
+
+def recorded_club_items() -> list[dict[str, Any]]:
+    """Return the recorded club items: Kadoelen (NL), Brussels (BE), Arnhem (closed)."""
+    return recorded_clubs_response()["data"]["clubCollection"]["items"]
 
 
 def make_jwt(exp: int | None = None) -> str:
@@ -98,7 +113,7 @@ async def api(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeBasicFit]:
 
     monkeypatch.setattr("basicfit.auth.AUTH_URL", fake.url)
     monkeypatch.setattr("basicfit.client.API_BASE", f"{fake.url}/api")
-    monkeypatch.setattr("basicfit.client.CONTENTFUL_URL", f"{fake.url}/graphql")
+    monkeypatch.setattr("basicfit.content.CONTENTFUL_URL", f"{fake.url}/graphql")
     try:
         yield fake
     finally:
@@ -125,6 +140,16 @@ async def client(
     """A client with a valid access token, so no refresh happens by accident."""
     auth = AuthManager(session, tokens)
     instance = BasicFitClient(auth, session)
+    yield instance
+    await instance.close()
+
+
+@pytest_asyncio.fixture
+async def content_client(
+    api: FakeBasicFit, session: ClientSession
+) -> AsyncIterator[BasicFitContentClient]:
+    """A content client on a session the test owns, pointed at the fake."""
+    instance = BasicFitContentClient(session)
     yield instance
     await instance.close()
 

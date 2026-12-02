@@ -16,11 +16,11 @@ The Unofficial Basic-Fit API Client is an asynchronous Python library for the ba
 - **Body measurements:** Weight, fat %, muscle, water and more from the in-club scales.
 - **Badges:** Earned achievement badges.
 - **Content library:** Search the workout catalog, the recipe catalog (with macros) and the club finder — all via the app's public Contentful endpoint.
+- **Club busyness and opening hours:** Each club's typical weekly busyness profile and whether it is open at a given time. Needs no account.
 - **Typed models:** Every response is parsed into a documented dataclass, with the raw payload kept on `.raw` for anything not yet modelled.
 
 ## Features to be Added
 - **Workout progress / logging endpoints**
-- **Club busyness time-series helpers**
 
 (feel free to PR if you manage to implement any of these features)
 
@@ -136,11 +136,45 @@ async with BasicFitClient.from_refresh_token("<refresh-token>") as client:
     for r in recipes:
         print(r.name, r.kcal, "kcal", r.protein_g, "g protein")
 
-    clubs = await client.search_clubs(city="Groningen")
+    clubs = await client.search_clubs(city="Amsterdam")
     for c in clubs:
         print(c.display_name, c.address, "closed" if c.closed else "open")
         print(client.club_image_url(c.kp_number))
 ```
+
+### Without an account
+
+`BasicFitContentClient` reaches the same content library without any login or token. `BasicFitClient` uses one internally, and exposes it as `client.content`.
+
+```python
+from basicfit import BasicFitContentClient
+
+async with BasicFitContentClient() as content:
+    clubs = await content.search_clubs(city="Amsterdam")
+```
+
+### Club busyness
+
+Most clubs publish a weekly busyness profile: one number for every hour of every weekday. It is a typical week, not live occupancy. Basic-Fit does not document the unit, so compare values within one club or use the percentage of the club's weekly peak. A value of 0 usually means the club is closed or has no data for that hour. A club without a profile gives `None`. This works without an account.
+
+```python
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from basicfit import BasicFitContentClient
+
+async with BasicFitContentClient() as content:
+    club = await content.resolve_club("1006")  # club id, KP number or exact name
+    busyness = club.busyness_profile if club else None
+    if busyness:
+        now = datetime.now(ZoneInfo("Europe/Amsterdam"))  # the club's local time
+        print(busyness.value_at(now), "of a weekly peak of", busyness.weekly_peak)
+        print(busyness.relative_at(now), "% of the weekly peak")
+        print("busiest later today:", busyness.busiest_hour(now))
+        print("quietest later today:", busyness.quietest_hour(now))
+        print("open now:", club.is_open_at(now))
+```
+
+`get_club_busyness(club_id=..., kp_number=...)` returns the profile directly. `Member.home_club_id` holds the `homeClubId` the member API returns; which club identifier that is has not been verified, so pass it to `resolve_club`, which tries it as a club id, a KP number and a name.
 
 ## Quickstart script
 

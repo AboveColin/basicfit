@@ -9,7 +9,14 @@ kept on ``raw`` so callers can reach fields that aren't modelled yet.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Optional
+
+#: Contentful keys clubs use for days, in Python ``weekday()`` order (Monday=0).
+WEEKDAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+#: Minutes in a day; the end of an interval that closes at ``24:00``.
+MINUTES_PER_DAY = 24 * 60
 
 
 def _num(value: Any) -> Optional[float]:
@@ -71,10 +78,17 @@ class Member:
     has_debt: Optional[bool] = None
     member_since: Optional[str] = None
     raw: dict[str, Any] = field(default_factory=dict)
+    home_club_id: Optional[str] = None
 
     @classmethod
     def from_api(cls, payload: dict[str, Any]) -> "Member":
-        """Build a :class:`Member` from the ``/member/info`` payload."""
+        """Build a :class:`Member` from the ``/member/info`` payload.
+
+        ``home_club`` is ``homeClub`` and ``home_club_id`` is ``homeClubId``.
+        Whether ``homeClubId`` is a Contentful club id, a KP number or another
+        identifier is not verified; :meth:`BasicFitContentClient.resolve_club`
+        accepts any of them.
+        """
         member = (payload or {}).get("member") or {}
         return cls(
             name=member.get("name"),
@@ -87,6 +101,7 @@ class Member:
             has_debt=member.get("hasDebt"),
             member_since=member.get("latestMembershipStartDate"),
             raw=member,
+            home_club_id=_text(member.get("homeClubId")),
         )
 
 
@@ -272,6 +287,71 @@ class Recipe:
         )
 
 
+@dataclass(frozen=True)
+class ClubBusyness:
+    """A club's typical busyness for each hour of the week.
+
+    This is a fixed weekly profile published with the club, not live
+    occupancy. Its unit is undocumented; compare values within one club, or use
+    :meth:`relative_at`. A value of 0 usually means closed or no data.
+    """
+
+    profile: dict[int, dict[int, int]]
+    weekly_peak: int
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_api(cls, busyness_data: Any) -> Optional["ClubBusyness"]:
+        """Build from Contentful ``busynessData``; ``None`` when it holds nothing.
+
+        The payload maps a weekday name to ``{"0": value, ..., "23": value}``.
+        Unknown days, hours outside 0-23 and non-numeric values are skipped.
+        """
+        if not isinstance(busyness_data, dict):
+            return None
+        profile: dict[int, dict[int, int]] = {}
+        for weekday, day_name in enumerate(WEEKDAY_NAMES):
+            hours = _hourly_values(busyness_data.get(day_name))
+            if hours:
+                profile[weekday] = hours
+        if not profile:
+            return None
+        weekly_peak = max(max(hours.values()) for hours in profile.values())
+        return cls(profile=profile, weekly_peak=weekly_peak, raw=busyness_data)
+
+    def value_at(self, moment: datetime) -> Optional[int]:
+        """Return the value for ``moment``'s weekday and hour, as given."""
+        return self.profile.get(moment.weekday(), {}).get(moment.hour)
+
+    def relative_at(self, moment: datetime) -> Optional[float]:
+        """Return the value at ``moment`` as a percentage of the weekly peak."""
+        value = self.value_at(moment)
+        if value is None or self.weekly_peak == 0:
+            return None
+        return round(value / self.weekly_peak * 100, 1)
+
+    def day(self, weekday: int) -> list[tuple[int, int]]:
+        """Return ``(hour, value)`` pairs for ``weekday`` (Monday=0), by hour."""
+        return sorted(self.profile.get(weekday, {}).items())
+
+    def busiest_hour(self, moment: datetime) -> Optional[int]:
+        """Return the busiest hour from ``moment``'s hour to the end of its day."""
+        remaining = self._remaining_hours(moment)
+        if not remaining:
+            return None
+        return max(remaining, key=lambda hour_value: hour_value[1])[0]
+
+    def quietest_hour(self, moment: datetime) -> Optional[int]:
+        """Return the quietest hour from ``moment``'s hour on, skipping zeros."""
+        remaining = [pair for pair in self._remaining_hours(moment) if pair[1] > 0]
+        if not remaining:
+            return None
+        return min(remaining, key=lambda hour_value: hour_value[1])[0]
+
+    def _remaining_hours(self, moment: datetime) -> list[tuple[int, int]]:
+        return [pair for pair in self.day(moment.weekday()) if pair[0] >= moment.hour]
+
+
 @dataclass
 class Club:
     """A Basic-Fit club/location."""
@@ -289,10 +369,17 @@ class Club:
     services: list[str] = field(default_factory=list)
     busyness: Optional[dict[str, Any]] = None
     raw: dict[str, Any] = field(default_factory=dict)
+    hours: Optional[dict[str, Any]] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    closure_type: Optional[str] = None
+    reopen_date: Optional[str] = None
 
     @classmethod
     def from_api(cls, payload: dict[str, Any]) -> "Club":
         """Build a :class:`Club` from a Contentful club item."""
+        location = payload.get("location") or {}
+        hours = payload.get("hours")
         return cls(
             id=(payload.get("sys") or {}).get("id"),
             club_id=payload.get("clubId"),
@@ -303,11 +390,93 @@ class Club:
             postal_code=payload.get("postalCode"),
             country=payload.get("country"),
             closed=payload.get("closed"),
-            kp_number=payload.get("KpNumber") or payload.get("kpNumber"),
+            kp_number=payload.get("kpNumber") or payload.get("KpNumber"),
             services=payload.get("servicesIndex") or [],
             busyness=payload.get("busynessData"),
             raw=payload,
+            hours=hours if isinstance(hours, dict) else None,
+            latitude=_num(location.get("lat")),
+            longitude=_num(location.get("lon")),
+            closure_type=payload.get("closureType"),
+            reopen_date=payload.get("reopenDate"),
         )
+
+    @property
+    def busyness_profile(self) -> Optional[ClubBusyness]:
+        """The parsed weekly busyness profile, or ``None`` without data."""
+        return ClubBusyness.from_api(self.busyness)
+
+    def is_open_at(self, moment: datetime) -> Optional[bool]:
+        """Return whether the club is open at ``moment`` (club local time).
+
+        ``None`` means the opening hours are unknown. A day without a readable
+        interval counts as closed.
+        """
+        if self.closed:
+            return False
+        if not self.hours:
+            return None
+        day = self.hours.get(WEEKDAY_NAMES[moment.weekday()]) or {}
+        minute_of_day = moment.hour * 60 + moment.minute
+        return any(
+            start <= minute_of_day < end
+            for start, end in _open_intervals(day.get("openIntervals"))
+        )
+
+
+def _hourly_values(hours: Any) -> dict[int, int]:
+    """Map ``{"0": 7, ...}`` to ``{0: 7, ...}``, dropping unusable entries."""
+    if not isinstance(hours, dict):
+        return {}
+    values: dict[int, int] = {}
+    for hour_text, value in hours.items():
+        hour = _int(hour_text)
+        if hour is None or not 0 <= hour <= 23:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        values[hour] = round(value)
+    return values
+
+
+def _open_intervals(intervals: Any) -> list[tuple[int, int]]:
+    """Return ``(start, end)`` minutes for each readable ``openIntervals`` entry.
+
+    Live data also holds ``{"start": "Closed", "end": "Closed"}`` and null
+    times; those are not intervals and are dropped.
+    """
+    readable: list[tuple[int, int]] = []
+    for interval in intervals if isinstance(intervals, list) else []:
+        if not isinstance(interval, dict):
+            continue
+        start = _minute_of_day(interval.get("start"))
+        end = _minute_of_day(interval.get("end"))
+        if start is not None and end is not None and start < end:
+            readable.append((start, end))
+    return readable
+
+
+def _minute_of_day(clock: Any) -> Optional[int]:
+    """Parse ``"HH:MM"`` (``"24:00"`` included) into minutes since midnight."""
+    hour_text, separator, minute_text = str(clock or "").partition(":")
+    hour, minute = _int(hour_text), _int(minute_text)
+    if not separator or hour is None or minute is None:
+        return None
+    minutes = hour * 60 + minute
+    if not 0 <= minute <= 59 or not 0 <= minutes <= MINUTES_PER_DAY:
+        return None
+    return minutes
+
+
+def _int(text: Any) -> Optional[int]:
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _text(value: Any) -> Optional[str]:
+    return None if value is None or value == "" else str(value)
 
 
 def _names(collection: Any) -> list[str]:
