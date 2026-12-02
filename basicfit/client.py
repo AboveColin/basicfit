@@ -2,8 +2,9 @@
 Async client for the Basic-Fit API.
 
 :class:`BasicFitClient` wraps :class:`~basicfit.auth.AuthManager` and exposes the
-member data endpoints plus the public content library. It manages its own
-``aiohttp`` session unless one is supplied.
+member data endpoints plus the public content library, which it reaches through
+a :class:`~basicfit.content.BasicFitContentClient` on the same session. It
+manages its own ``aiohttp`` session unless one is supplied.
 
 Example::
 
@@ -25,23 +26,13 @@ from .constants import (
     API_BASE,
     APP_HEADERS,
     CLIENT_ID,
-    CLUB_IMAGE_TEMPLATE,
-    CONTENTFUL_TOKEN,
-    CONTENTFUL_URL,
     DEFAULT_LCID,
     DEFAULT_LOCALE,
     DEFAULT_TIMEOUT,
     MAX_ACTIVITY_RANGE_DAYS,
     REDIRECT_URI,
 )
-from .content import (
-    CLUB_LOCATIONS_QUERY,
-    RECIPE_QUERY,
-    SEARCH_CLUB_QUERY,
-    WORKOUT_QUERY,
-    club_where,
-    normalize_locale,
-)
+from .content import BasicFitContentClient
 from .exceptions import (
     BasicFitAPIError,
     BasicFitNetworkError,
@@ -78,6 +69,7 @@ class BasicFitClient:
         self._auth = auth
         self._session = session
         self._owns_session = owns_session
+        self._content = BasicFitContentClient(session, locale=locale)
         self.locale = locale
 
     # -- construction ----------------------------------------------------------
@@ -126,6 +118,11 @@ class BasicFitClient:
     def auth(self) -> AuthManager:
         """The underlying auth manager (exposes the current token set)."""
         return self._auth
+
+    @property
+    def content(self) -> BasicFitContentClient:
+        """The content-library client, sharing this client's session."""
+        return self._content
 
     @property
     def tokens(self) -> TokenSet:
@@ -177,29 +174,6 @@ class BasicFitClient:
             timeout=aiohttp.ClientTimeout(total=DEFAULT_TIMEOUT),
         ) as resp:
             return resp.status, await resp.text()
-
-    async def _cf_query(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        """Run a Contentful GraphQL query and return its ``data`` object."""
-        try:
-            async with self._session.post(
-                CONTENTFUL_URL,
-                headers={
-                    "Authorization": f"Bearer {CONTENTFUL_TOKEN}",
-                    "Content-Type": "application/json",
-                },
-                json={"query": query, "variables": variables},
-                timeout=aiohttp.ClientTimeout(total=DEFAULT_TIMEOUT),
-            ) as resp:
-                payload = await resp.json(content_type=None)
-        except aiohttp.ClientError as err:
-            raise BasicFitNetworkError(f"Contentful request failed: {err}") from err
-        if payload.get("errors"):
-            msg = payload["errors"][0].get("message", "unknown")
-            raise BasicFitAPIError(f"Contentful error: {msg}")
-        data = payload.get("data")
-        if data is None:
-            raise BasicFitAPIError("Contentful returned no data")
-        return data
 
     # -- member data -----------------------------------------------------------
 
@@ -296,31 +270,13 @@ class BasicFitClient:
         self, query: str, limit: int = 8, locale: Optional[str] = None
     ) -> list[Workout]:
         """Search the workout catalog by name."""
-        if not query or not query.strip():
-            raise BasicFitValidationError("query is required")
-        variables = {
-            "q": query.strip(),
-            "l": max(1, min(int(limit), 30)),
-            "loc": normalize_locale(locale or self.locale),
-        }
-        data = await self._cf_query(WORKOUT_QUERY, variables)
-        items = (data.get("workoutCollection") or {}).get("items") or []
-        return [Workout.from_api(w) for w in items]
+        return await self._content.search_workouts(query, limit, locale or self.locale)
 
     async def search_recipes(
         self, query: str, limit: int = 8, locale: Optional[str] = None
     ) -> list[Recipe]:
         """Search the recipe catalog (with macros) by name."""
-        if not query or not query.strip():
-            raise BasicFitValidationError("query is required")
-        variables = {
-            "q": query.strip(),
-            "l": max(1, min(int(limit), 30)),
-            "loc": normalize_locale(locale or self.locale),
-        }
-        data = await self._cf_query(RECIPE_QUERY, variables)
-        items = (data.get("recipeCollection") or {}).get("items") or []
-        return [Recipe.from_api(r) for r in items]
+        return await self._content.search_recipes(query, limit, locale or self.locale)
 
     async def search_clubs(
         self,
@@ -334,17 +290,15 @@ class BasicFitClient:
         locale: Optional[str] = None,
     ) -> list[Club]:
         """Search clubs by name/city/postcode and optional service."""
-        if not any([query, city, service]):
-            raise BasicFitValidationError("provide query, city or service")
-        variables = {
-            "loc": normalize_locale(locale or "nl"),
-            "where": club_where(query, city, service, closed),
-            "limit": max(1, min(int(limit), 50)),
-            "skip": max(0, int(skip)),
-        }
-        data = await self._cf_query(SEARCH_CLUB_QUERY, variables)
-        items = (data.get("clubCollection") or {}).get("items") or []
-        return [Club.from_api(c) for c in items]
+        return await self._content.search_clubs(
+            query,
+            city=city,
+            service=service,
+            closed=closed,
+            limit=limit,
+            skip=skip,
+            locale=locale,
+        )
 
     async def get_club(
         self,
@@ -353,35 +307,13 @@ class BasicFitClient:
         locale: Optional[str] = None,
     ) -> Optional[Club]:
         """Fetch a single club by ``club_id`` or ``kp_number``."""
-        if not club_id and not kp_number:
-            raise BasicFitValidationError("provide club_id or kp_number")
-        where = {"clubId": club_id} if club_id else {"KpNumber": kp_number}
-        variables = {
-            "loc": normalize_locale(locale or "nl"),
-            "where": where,
-            "limit": 1,
-            "skip": 0,
-        }
-        data = await self._cf_query(SEARCH_CLUB_QUERY, variables)
-        items = (data.get("clubCollection") or {}).get("items") or []
-        return Club.from_api(items[0]) if items else None
+        return await self._content.get_club(club_id, kp_number, locale)
 
     async def list_clubs(self, limit: int = 50, skip: int = 0) -> list[Club]:
         """Return a page of clubs from the raw locations collection."""
-        variables = {"limit": max(1, min(int(limit), 100)), "skip": max(0, int(skip))}
-        data = await self._cf_query(CLUB_LOCATIONS_QUERY, variables)
-        items = (data.get("clubCollection") or {}).get("items") or []
-        return [Club.from_api(c) for c in items]
+        return await self._content.list_clubs(limit, skip)
 
-    @staticmethod
-    def club_image_url(kp_number: str, width: int = 800, height: int = 450) -> Optional[str]:
-        """Build the public "front/outside" image URL for a club KP number."""
-        kp = str(kp_number or "").strip()
-        if not kp:
-            return None
-        width = max(100, min(int(width), 2000))
-        height = max(100, min(int(height), 2000))
-        return CLUB_IMAGE_TEMPLATE.format(kp=kp, width=width, height=height)
+    club_image_url = staticmethod(BasicFitContentClient.club_image_url)
 
 
 def _coerce_date(value: date | str) -> date:

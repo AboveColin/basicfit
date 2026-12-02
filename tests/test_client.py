@@ -438,7 +438,7 @@ class TestNetworkFailures:
     ) -> None:
         from basicfit import BasicFitNetworkError
 
-        monkeypatch.setattr("basicfit.client.CONTENTFUL_URL", "http://127.0.0.1:1/graphql")
+        monkeypatch.setattr("basicfit.content.CONTENTFUL_URL", "http://127.0.0.1:1/graphql")
         with pytest.raises(BasicFitNetworkError):
             await client.search_workouts("legs")
 
