@@ -15,6 +15,7 @@ The Unofficial Basic-Fit API Client is an asynchronous Python library for the ba
 - **Visit history:** Full activity feed with a convenience filter for physical gym check-ins.
 - **Body measurements:** Weight, fat %, muscle, water and more from the in-club scales.
 - **Badges:** Earned achievement badges.
+- **Invoices:** Every invoice with its date, amount and lines, and the PDF itself.
 - **Content library:** Search the workout catalog, the recipe catalog (with macros) and the club finder — all via the app's public Contentful endpoint.
 - **Club busyness and opening hours:** Each club's typical weekly busyness profile and whether it is open at a given time. Needs no account.
 - **Typed models:** Every response is parsed into a documented dataclass, with the raw payload kept on `.raw` for anything not yet modelled.
@@ -121,6 +122,21 @@ async def main():
 
 asyncio.run(main())
 ```
+
+### Invoices
+
+```python
+async with BasicFitClient.from_refresh_token("<refresh-token>") as client:
+    invoices = await client.get_invoices()  # most recent first
+    for invoice in invoices:
+        print(invoice.date, invoice.amount, invoice.description)
+
+    pdf = await client.get_invoice_pdf(invoices[0].invoice_id)
+```
+
+Invoices come from the member portal, `my.basic-fit.com`, because the app has no invoice endpoint. The client signs in there with the same access token, as the app does when it opens the payments page. The portal refuses clients whose TLS handshake does not look like a browser, so these two calls use [`curl_cffi`](https://github.com/lexiforest/curl_cffi) instead of `aiohttp`. If Basic-Fit answers with a challenge, the call fails with `BasicFitAPIError`; the client does not try to solve it.
+
+Amounts are what you are charged: a normal invoice is positive, a correction line is negative. The portal does not reliably link a payment to its invoice, so an `Invoice` has no paid or unpaid status. Use `Member.has_debt` for that. A transaction without a PDF is not listed.
 
 ### Content library
 

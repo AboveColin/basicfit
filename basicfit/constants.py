@@ -44,6 +44,15 @@ APP_HEADERS: dict[str, str] = {
     "Accept": "application/json",
 }
 
+# --- Member portal (invoices) --------------------------------------------------
+
+#: Website the app opens in a web view for payments. It signs in with the app's
+#: access token at ``/sso``.
+PORTAL_URL = "https://my.basic-fit.com"
+
+#: Without this header the portal answers its API paths with an HTML page.
+PORTAL_API_HEADERS: dict[str, str] = {"mbf-rct-app-api-2-caller": "true"}
+
 # --- Contentful content library ----------------------------------------------
 
 #: Contentful GraphQL delivery endpoint (workouts / recipes / clubs).

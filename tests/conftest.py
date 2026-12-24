@@ -114,6 +114,7 @@ async def api(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeBasicFit]:
     monkeypatch.setattr("basicfit.auth.AUTH_URL", fake.url)
     monkeypatch.setattr("basicfit.client.API_BASE", f"{fake.url}/api")
     monkeypatch.setattr("basicfit.content.CONTENTFUL_URL", f"{fake.url}/graphql")
+    monkeypatch.setattr("basicfit.portal.PORTAL_URL", fake.url)
     try:
         yield fake
     finally:

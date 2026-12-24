@@ -1,1 +1,2 @@
 aiohttp
+curl_cffi>=0.14
