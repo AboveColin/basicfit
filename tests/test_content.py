@@ -142,6 +142,26 @@ class TestClubLookups:
         assert [club.country for club in clubs] == ["NL", "BE", "NL"]
         assert all(club.busyness_profile is not None for club in clubs)
 
+    async def test_a_page_knows_the_total_and_the_next_page(
+        self, content_client: BasicFitContentClient, api: FakeBasicFit
+    ) -> None:
+        items = recorded_club_items()
+        api.json(GRAPHQL, {"data": {"clubCollection": {"total": 5, "items": items[:3]}}})
+        page = await content_client.search_clubs_page(city="Brussels", limit=3)
+        assert (len(page.clubs), page.total, page.next_skip) == (3, 5, 3)
+
+        api.json(GRAPHQL, {"data": {"clubCollection": {"total": 5, "items": items[:2]}}})
+        page = await content_client.search_clubs_page(city="Brussels", limit=3, skip=3)
+        assert api.bodies[-1]["variables"]["skip"] == 3
+        assert (page.total, page.next_skip) == (5, None)
+
+    async def test_a_page_past_the_end_is_the_last_one(
+        self, content_client: BasicFitContentClient, api: FakeBasicFit
+    ) -> None:
+        api.json(GRAPHQL, {"data": {"clubCollection": {"total": 5, "items": []}}})
+        page = await content_client.search_clubs_page(city="Brussels", skip=50)
+        assert (page.clubs, page.next_skip) == ([], None)
+
     async def test_get_club_by_kp_number_uses_the_capitalised_filter(
         self, content_client: BasicFitContentClient, api: FakeBasicFit
     ) -> None:

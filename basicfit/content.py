@@ -26,7 +26,7 @@ from .constants import (
     DEFAULT_TIMEOUT,
 )
 from .exceptions import BasicFitAPIError, BasicFitNetworkError, BasicFitValidationError
-from .models import Club, ClubBusyness, Recipe, Workout
+from .models import Club, ClubBusyness, ClubPage, Recipe, Workout
 
 #: Clubs are published in Dutch first; the other locales mirror the same names.
 CLUB_LOCALE = "nl"
@@ -224,9 +224,31 @@ class BasicFitContentClient:
         locale: Optional[str] = None,
     ) -> list[Club]:
         """Search clubs by name/city/postcode and optional service."""
+        page = await self.search_clubs_page(
+            query, city=city, service=service, closed=closed, limit=limit, skip=skip,
+            locale=locale,
+        )
+        return page.clubs
+
+    async def search_clubs_page(
+        self,
+        query: Optional[str] = None,
+        *,
+        city: Optional[str] = None,
+        service: Optional[str] = None,
+        closed: Optional[bool] = None,
+        limit: int = 10,
+        skip: int = 0,
+        locale: Optional[str] = None,
+    ) -> ClubPage:
+        """Like :meth:`search_clubs`, with the total number of matching clubs.
+
+        Pass ``page.next_skip`` as ``skip`` for the next page, until it is
+        ``None``.
+        """
         if not any([query, city, service]):
             raise BasicFitValidationError("provide query, city or service")
-        return await self._find_clubs(
+        return await self._find_club_page(
             club_where(query, city, service, closed),
             limit=_clamp(limit, 1, 50),
             skip=max(0, int(skip)),
@@ -296,6 +318,17 @@ class BasicFitContentClient:
         skip: int = 0,
         locale: Optional[str] = None,
     ) -> list[Club]:
+        page = await self._find_club_page(where, limit=limit, skip=skip, locale=locale)
+        return page.clubs
+
+    async def _find_club_page(
+        self,
+        where: dict[str, Any],
+        *,
+        limit: int,
+        skip: int = 0,
+        locale: Optional[str] = None,
+    ) -> ClubPage:
         variables = {
             "loc": normalize_locale(locale or CLUB_LOCALE),
             "where": where,
@@ -303,7 +336,11 @@ class BasicFitContentClient:
             "skip": skip,
         }
         data = await self._query(SEARCH_CLUB_QUERY, variables)
-        return [Club.from_api(item) for item in _club_items(data)]
+        return ClubPage(
+            clubs=[Club.from_api(item) for item in _club_items(data)],
+            total=(data.get("clubCollection") or {}).get("total") or 0,
+            skip=skip,
+        )
 
     @staticmethod
     def club_image_url(kp_number: str, width: int = 800, height: int = 450) -> Optional[str]:

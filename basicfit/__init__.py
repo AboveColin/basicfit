@@ -33,6 +33,7 @@ from .models import (
     BodyMeasurement,
     Club,
     ClubBusyness,
+    ClubPage,
     Member,
     Recipe,
     Streak,
@@ -49,7 +50,7 @@ from .pkce import (
     start_login,
 )
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 __all__ = [
     # Main client
@@ -83,6 +84,7 @@ __all__ = [
     "Recipe",
     "Club",
     "ClubBusyness",
+    "ClubPage",
     # Constants
     "AUTH_URL",
     "LOGIN_URL",
