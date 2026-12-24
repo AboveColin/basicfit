@@ -153,9 +153,22 @@ async with BasicFitContentClient() as content:
     clubs = await content.search_clubs(city="Amsterdam")
 ```
 
+To read every match, use `search_clubs_page`. It also returns the total:
+
+```python
+page = await content.search_clubs_page(city="Brussels", limit=50)
+clubs = list(page.clubs)
+while page.next_skip is not None:
+    page = await content.search_clubs_page(city="Brussels", limit=50, skip=page.next_skip)
+    clubs += page.clubs
+print(len(clubs), "of", page.total)
+```
+
 ### Club busyness
 
 Most clubs publish a weekly busyness profile: one number for every hour of every weekday. It is a typical week, not live occupancy. Basic-Fit does not document the unit, so compare values within one club or use the percentage of the club's weekly peak. A value of 0 usually means the club is closed or has no data for that hour. A club without a profile gives `None`. This works without an account.
+
+The profiles change over time. [@Madumtv](https://github.com/Madumtv) followed 47 clubs in Brussels every six hours, and from 15 to 24 December 2026 most of them (41 or 42 a day) had a new profile in the 05:00 snapshot, and seldom in the others ([#8](https://github.com/AboveColin/basicfit/issues/8)). Reading a profile once a day is enough.
 
 ```python
 from datetime import datetime

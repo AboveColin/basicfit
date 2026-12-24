@@ -424,6 +424,23 @@ class Club:
         )
 
 
+@dataclass
+class ClubPage:
+    """One page of a club search."""
+
+    clubs: list[Club]
+    #: Matching clubs on all pages together.
+    total: int
+    #: How many matching clubs come before this page.
+    skip: int = 0
+
+    @property
+    def next_skip(self) -> Optional[int]:
+        """The ``skip`` of the next page, or ``None`` on the last page."""
+        shown = self.skip + len(self.clubs)
+        return shown if self.clubs and shown < self.total else None
+
+
 def _hourly_values(hours: Any) -> dict[int, int]:
     """Map ``{"0": 7, ...}`` to ``{0: 7, ...}``, dropping unusable entries."""
     if not isinstance(hours, dict):
