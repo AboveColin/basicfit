@@ -2,7 +2,7 @@
 basicfit — an unofficial async Python client for the Basic-Fit app API.
 
 Exposes the member data endpoints (membership, visit history, body
-measurements, badges) and the public content library (workouts, recipes,
+measurements, badges, invoices) and the public content library (workouts, recipes,
 clubs, club busyness), plus the one-time PKCE browser login used to obtain a
 refresh token. The content library needs no account: use
 :class:`BasicFitContentClient` on its own.
@@ -34,6 +34,8 @@ from .models import (
     Club,
     ClubBusyness,
     ClubPage,
+    Invoice,
+    InvoiceLine,
     Member,
     Recipe,
     Streak,
@@ -50,7 +52,7 @@ from .pkce import (
     start_login,
 )
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 __all__ = [
     # Main client
@@ -78,6 +80,8 @@ __all__ = [
     "Member",
     "Activity",
     "BodyMeasurement",
+    "Invoice",
+    "InvoiceLine",
     "Badge",
     "Streak",
     "Workout",

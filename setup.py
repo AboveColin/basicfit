@@ -6,13 +6,14 @@ from setuptools import setup
 
 setup(
     name="basicfit",
-    version="1.2.0",
+    version="1.3.0",
     description="An unofficial async Python client for the Basic-Fit app API",
     author="AboveColin",
     author_email="colin@cdevries.dev",
     packages=["basicfit"],
     install_requires=[
         "aiohttp",
+        "curl_cffi>=0.14",
     ],
     extras_require={
         "test": ["pytest>=8", "pytest-asyncio>=1.0", "pytest-cov"],

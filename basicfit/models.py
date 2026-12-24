@@ -9,6 +9,7 @@ kept on ``raw`` so callers can reach fields that aren't modelled yet.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date as Date
 from datetime import datetime
 from typing import Any, Optional
 
@@ -134,6 +135,69 @@ class Activity:
             club_id=payload.get("clubId"),
             raw=payload,
         )
+
+
+@dataclass
+class InvoiceLine:
+    """One line of an invoice, such as the membership fee or a correction."""
+
+    description: str
+    amount: float
+
+
+@dataclass
+class Invoice:
+    """A Basic-Fit invoice with a downloadable PDF.
+
+    Amounts are what the member is charged, so a normal invoice is positive and
+    a discount or correction line is negative. Older invoices have no lines;
+    their description is in ``title``.
+    """
+
+    invoice_id: str
+    date: Date
+    amount: float
+    title: str
+    lines: list[InvoiceLine] = field(default_factory=list)
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def description(self) -> str:
+        """The line descriptions, or the title of an invoice without lines."""
+        return ", ".join(line.description for line in self.lines) or self.title
+
+    @classmethod
+    def from_api(cls, payload: dict[str, Any]) -> "Invoice":
+        """Build an :class:`Invoice` from one portal transaction.
+
+        The portal reports charges as negative amounts, so the sign is flipped.
+        """
+        return cls(
+            invoice_id=str(payload["invoiceId"]),
+            date=_portal_date(payload["date"]),
+            amount=_charged(payload["totalAmount"]),
+            title=payload.get("title") or "",
+            lines=[
+                InvoiceLine(
+                    description=line.get("description") or "",
+                    amount=_charged(line["amount"]),
+                )
+                for line in payload.get("items") or []
+            ],
+            raw=payload,
+        )
+
+
+def _charged(portal_amount: float) -> float:
+    """Return a portal amount as what the member is charged."""
+    return 0.0 - float(portal_amount)
+
+
+def _portal_date(text: str) -> Date:
+    """Parse a portal date: ``14/12/2026``, or ISO as it was in September 2026."""
+    if "/" in text:
+        return datetime.strptime(text, "%d/%m/%Y").date()
+    return Date.fromisoformat(text[:10])
 
 
 @dataclass

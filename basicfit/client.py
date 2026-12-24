@@ -43,12 +43,14 @@ from .models import (
     Badge,
     BodyMeasurement,
     Club,
+    Invoice,
     Member,
     Recipe,
     Streak,
     TokenSet,
     Workout,
 )
+from .portal import BasicFitPortalClient
 
 
 def _ymd(value: date) -> str:
@@ -70,6 +72,7 @@ class BasicFitClient:
         self._session = session
         self._owns_session = owns_session
         self._content = BasicFitContentClient(session, locale=locale)
+        self._portal = BasicFitPortalClient(auth)
         self.locale = locale
 
     # -- construction ----------------------------------------------------------
@@ -263,6 +266,16 @@ class BasicFitClient:
         """Return the current visit streak (consecutive weeks with a check-in)."""
         data = await self._api_get("/badges/progress")
         return Streak.from_api(data if isinstance(data, dict) else {})
+
+    # -- invoices --------------------------------------------------------------
+
+    async def get_invoices(self) -> list[Invoice]:
+        """Return every invoice that has a PDF, most recent first."""
+        return await self._portal.get_invoices()
+
+    async def get_invoice_pdf(self, invoice_id: str) -> bytes:
+        """Return the PDF of one invoice."""
+        return await self._portal.get_invoice_pdf(invoice_id)
 
     # -- content library -------------------------------------------------------
 
