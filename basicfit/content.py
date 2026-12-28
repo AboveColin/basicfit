@@ -13,7 +13,7 @@ Example::
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 import aiohttp
 
@@ -133,7 +133,7 @@ class BasicFitContentClient:
 
     def __init__(
         self,
-        session: Optional[aiohttp.ClientSession] = None,
+        session: aiohttp.ClientSession | None = None,
         *,
         locale: str = DEFAULT_LOCALE,
     ) -> None:
@@ -146,7 +146,7 @@ class BasicFitContentClient:
         if self._owns_session and not self._session.closed:
             await self._session.close()
 
-    async def __aenter__(self) -> "BasicFitContentClient":
+    async def __aenter__(self) -> BasicFitContentClient:
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
@@ -154,7 +154,7 @@ class BasicFitContentClient:
 
     async def _query(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         """Run a Contentful GraphQL query and return its ``data`` object."""
-        status: Optional[int] = None
+        status: int | None = None
         try:
             async with self._session.post(
                 CONTENTFUL_URL,
@@ -184,7 +184,7 @@ class BasicFitContentClient:
     # -- workouts and recipes --------------------------------------------------
 
     async def search_workouts(
-        self, query: str, limit: int = 8, locale: Optional[str] = None
+        self, query: str, limit: int = 8, locale: str | None = None
     ) -> list[Workout]:
         """Search the workout catalog by name."""
         data = await self._query(WORKOUT_QUERY, self._catalog_variables(query, limit, locale))
@@ -192,7 +192,7 @@ class BasicFitContentClient:
         return [Workout.from_api(item) for item in items]
 
     async def search_recipes(
-        self, query: str, limit: int = 8, locale: Optional[str] = None
+        self, query: str, limit: int = 8, locale: str | None = None
     ) -> list[Recipe]:
         """Search the recipe catalog (with macros) by name."""
         data = await self._query(RECIPE_QUERY, self._catalog_variables(query, limit, locale))
@@ -200,7 +200,7 @@ class BasicFitContentClient:
         return [Recipe.from_api(item) for item in items]
 
     def _catalog_variables(
-        self, query: str, limit: int, locale: Optional[str]
+        self, query: str, limit: int, locale: str | None
     ) -> dict[str, Any]:
         if not query or not query.strip():
             raise BasicFitValidationError("query is required")
@@ -214,14 +214,14 @@ class BasicFitContentClient:
 
     async def search_clubs(
         self,
-        query: Optional[str] = None,
+        query: str | None = None,
         *,
-        city: Optional[str] = None,
-        service: Optional[str] = None,
-        closed: Optional[bool] = None,
+        city: str | None = None,
+        service: str | None = None,
+        closed: bool | None = None,
         limit: int = 10,
         skip: int = 0,
-        locale: Optional[str] = None,
+        locale: str | None = None,
     ) -> list[Club]:
         """Search clubs by name/city/postcode and optional service."""
         page = await self.search_clubs_page(
@@ -232,14 +232,14 @@ class BasicFitContentClient:
 
     async def search_clubs_page(
         self,
-        query: Optional[str] = None,
+        query: str | None = None,
         *,
-        city: Optional[str] = None,
-        service: Optional[str] = None,
-        closed: Optional[bool] = None,
+        city: str | None = None,
+        service: str | None = None,
+        closed: bool | None = None,
         limit: int = 10,
         skip: int = 0,
-        locale: Optional[str] = None,
+        locale: str | None = None,
     ) -> ClubPage:
         """Like :meth:`search_clubs`, with the total number of matching clubs.
 
@@ -257,10 +257,10 @@ class BasicFitContentClient:
 
     async def get_club(
         self,
-        club_id: Optional[str] = None,
-        kp_number: Optional[str] = None,
-        locale: Optional[str] = None,
-    ) -> Optional[Club]:
+        club_id: str | None = None,
+        kp_number: str | None = None,
+        locale: str | None = None,
+    ) -> Club | None:
         """Fetch a single club by ``club_id`` (exact) or ``kp_number``."""
         if not club_id and not kp_number:
             raise BasicFitValidationError("provide club_id or kp_number")
@@ -271,14 +271,14 @@ class BasicFitContentClient:
 
     async def get_club_busyness(
         self,
-        club_id: Optional[str] = None,
-        kp_number: Optional[str] = None,
-    ) -> Optional[ClubBusyness]:
+        club_id: str | None = None,
+        kp_number: str | None = None,
+    ) -> ClubBusyness | None:
         """Return the weekly busyness profile of one club, if it has one."""
         club = await self.get_club(club_id=club_id, kp_number=kp_number)
         return club.busyness_profile if club else None
 
-    async def resolve_club(self, reference: str) -> Optional[Club]:
+    async def resolve_club(self, reference: str) -> Club | None:
         """Find the club that ``reference`` names, or ``None``.
 
         ``reference`` may be a club id (any letter case), a KP number, or a
@@ -316,7 +316,7 @@ class BasicFitContentClient:
         *,
         limit: int,
         skip: int = 0,
-        locale: Optional[str] = None,
+        locale: str | None = None,
     ) -> list[Club]:
         page = await self._find_club_page(where, limit=limit, skip=skip, locale=locale)
         return page.clubs
@@ -327,7 +327,7 @@ class BasicFitContentClient:
         *,
         limit: int,
         skip: int = 0,
-        locale: Optional[str] = None,
+        locale: str | None = None,
     ) -> ClubPage:
         variables = {
             "loc": normalize_locale(locale or CLUB_LOCALE),
@@ -343,7 +343,7 @@ class BasicFitContentClient:
         )
 
     @staticmethod
-    def club_image_url(kp_number: str, width: int = 800, height: int = 450) -> Optional[str]:
+    def club_image_url(kp_number: str, width: int = 800, height: int = 450) -> str | None:
         """Build the public "front/outside" image URL for a club KP number."""
         kp = str(kp_number or "").strip()
         if not kp:

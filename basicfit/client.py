@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta
-from typing import Any, Optional
+from typing import Any
 
 import aiohttp
 
@@ -82,12 +82,12 @@ class BasicFitClient:
         cls,
         tokens: TokenSet,
         *,
-        session: Optional[aiohttp.ClientSession] = None,
-        token_updated: Optional[TokenUpdatedCallback] = None,
+        session: aiohttp.ClientSession | None = None,
+        token_updated: TokenUpdatedCallback | None = None,
         client_id: str = CLIENT_ID,
         redirect_uri: str = REDIRECT_URI,
         locale: str = DEFAULT_LOCALE,
-    ) -> "BasicFitClient":
+    ) -> BasicFitClient:
         """Create a client from an existing :class:`TokenSet`."""
         owns = session is None
         session = session or aiohttp.ClientSession()
@@ -105,10 +105,10 @@ class BasicFitClient:
         cls,
         refresh_token: str,
         *,
-        session: Optional[aiohttp.ClientSession] = None,
-        token_updated: Optional[TokenUpdatedCallback] = None,
+        session: aiohttp.ClientSession | None = None,
+        token_updated: TokenUpdatedCallback | None = None,
         locale: str = DEFAULT_LOCALE,
-    ) -> "BasicFitClient":
+    ) -> BasicFitClient:
         """Convenience constructor from a bare refresh token."""
         return cls.create(
             TokenSet(refresh_token=refresh_token),
@@ -137,7 +137,7 @@ class BasicFitClient:
         if self._owns_session and not self._session.closed:
             await self._session.close()
 
-    async def __aenter__(self) -> "BasicFitClient":
+    async def __aenter__(self) -> BasicFitClient:
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
@@ -245,7 +245,7 @@ class BasicFitClient:
         return visits
 
     async def get_body_measurements(
-        self, limit: Optional[int] = None
+        self, limit: int | None = None
     ) -> list[BodyMeasurement]:
         """Return body-composition measurements, most recent first."""
         data = await self._api_get("/member/health/measurements")
@@ -280,27 +280,27 @@ class BasicFitClient:
     # -- content library -------------------------------------------------------
 
     async def search_workouts(
-        self, query: str, limit: int = 8, locale: Optional[str] = None
+        self, query: str, limit: int = 8, locale: str | None = None
     ) -> list[Workout]:
         """Search the workout catalog by name."""
         return await self._content.search_workouts(query, limit, locale or self.locale)
 
     async def search_recipes(
-        self, query: str, limit: int = 8, locale: Optional[str] = None
+        self, query: str, limit: int = 8, locale: str | None = None
     ) -> list[Recipe]:
         """Search the recipe catalog (with macros) by name."""
         return await self._content.search_recipes(query, limit, locale or self.locale)
 
     async def search_clubs(
         self,
-        query: Optional[str] = None,
+        query: str | None = None,
         *,
-        city: Optional[str] = None,
-        service: Optional[str] = None,
-        closed: Optional[bool] = None,
+        city: str | None = None,
+        service: str | None = None,
+        closed: bool | None = None,
         limit: int = 10,
         skip: int = 0,
-        locale: Optional[str] = None,
+        locale: str | None = None,
     ) -> list[Club]:
         """Search clubs by name/city/postcode and optional service."""
         return await self._content.search_clubs(
@@ -315,10 +315,10 @@ class BasicFitClient:
 
     async def get_club(
         self,
-        club_id: Optional[str] = None,
-        kp_number: Optional[str] = None,
-        locale: Optional[str] = None,
-    ) -> Optional[Club]:
+        club_id: str | None = None,
+        kp_number: str | None = None,
+        locale: str | None = None,
+    ) -> Club | None:
         """Fetch a single club by ``club_id`` or ``kp_number``."""
         return await self._content.get_club(club_id, kp_number, locale)
 

@@ -13,7 +13,7 @@ import asyncio
 import base64
 import json
 import time
-from typing import Awaitable, Callable, Optional, Union
+from collections.abc import Awaitable, Callable
 
 import aiohttp
 
@@ -28,10 +28,10 @@ from .models import TokenSet
 
 #: Callback invoked with the fresh :class:`TokenSet` after every rotation. May
 #: be a plain function or a coroutine function.
-TokenUpdatedCallback = Callable[[TokenSet], Union[None, Awaitable[None]]]
+TokenUpdatedCallback = Callable[[TokenSet], None | Awaitable[None]]
 
 
-def _decode_jwt_exp(token: str) -> Optional[int]:
+def _decode_jwt_exp(token: str) -> int | None:
     """Return the ``exp`` (epoch seconds) claim of a JWT, or ``None``."""
     try:
         payload = token.split(".")[1]
@@ -51,7 +51,7 @@ class AuthManager:
         session: aiohttp.ClientSession,
         tokens: TokenSet,
         *,
-        token_updated: Optional[TokenUpdatedCallback] = None,
+        token_updated: TokenUpdatedCallback | None = None,
         client_id: str = CLIENT_ID,
         redirect_uri: str = REDIRECT_URI,
     ) -> None:

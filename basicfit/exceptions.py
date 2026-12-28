@@ -7,7 +7,6 @@ authentication problems apart from transient network/API errors.
 
 from __future__ import annotations
 
-from typing import Optional
 
 
 class BasicFitError(Exception):
@@ -21,7 +20,7 @@ class BasicFitError(Exception):
 class BasicFitAPIError(BasicFitError):
     """A non-success response from the Basic-Fit data API."""
 
-    def __init__(self, message: str, status_code: Optional[int] = None):
+    def __init__(self, message: str, status_code: int | None = None):
         super().__init__(message)
         self.status_code = status_code
 
