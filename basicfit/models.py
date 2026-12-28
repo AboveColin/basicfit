@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date as Date
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 #: Contentful keys clubs use for days, in Python ``weekday()`` order (Monday=0).
 WEEKDAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -20,7 +20,7 @@ WEEKDAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturd
 MINUTES_PER_DAY = 24 * 60
 
 
-def _num(value: Any) -> Optional[float]:
+def _num(value: Any) -> float | None:
     """Best-effort float conversion; ``None``/`""` -> ``None``."""
     if value is None or value == "":
         return None
@@ -35,11 +35,11 @@ class TokenSet:
     """OAuth2 token material. ``refresh_token`` rotates on every refresh."""
 
     refresh_token: str
-    access_token: Optional[str] = None
-    access_expires_at: Optional[int] = None  # epoch seconds (JWT ``exp``)
-    client_id: Optional[str] = None
-    redirect_uri: Optional[str] = None
-    obtained_at: Optional[str] = None
+    access_token: str | None = None
+    access_expires_at: int | None = None  # epoch seconds (JWT ``exp``)
+    client_id: str | None = None
+    redirect_uri: str | None = None
+    obtained_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise for persistent storage."""
@@ -53,7 +53,7 @@ class TokenSet:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "TokenSet":
+    def from_dict(cls, data: dict[str, Any]) -> TokenSet:
         """Rebuild from a previously stored dict."""
         return cls(
             refresh_token=data["refresh_token"],
@@ -69,20 +69,20 @@ class TokenSet:
 class Member:
     """A Basic-Fit membership summary."""
 
-    name: Optional[str]
-    membership_type: Optional[str]
-    membership_number: Optional[str]
-    card_number: Optional[str]
-    home_club: Optional[str]
-    country: Optional[str]
+    name: str | None
+    membership_type: str | None
+    membership_number: str | None
+    card_number: str | None
+    home_club: str | None
+    country: str | None
     add_ons: list[Any] = field(default_factory=list)
-    has_debt: Optional[bool] = None
-    member_since: Optional[str] = None
+    has_debt: bool | None = None
+    member_since: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
-    home_club_id: Optional[str] = None
+    home_club_id: str | None = None
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "Member":
+    def from_api(cls, payload: dict[str, Any]) -> Member:
         """Build a :class:`Member` from the ``/member/info`` payload.
 
         ``home_club`` is ``homeClub`` and ``home_club_id`` is ``homeClubId``.
@@ -111,11 +111,11 @@ class Activity:
     """A single activity from the visit history."""
 
     date: str
-    type: Optional[str]
-    status: Optional[str]
-    start_time: Optional[str]
-    club: Optional[str]
-    club_id: Optional[Any] = None
+    type: str | None
+    status: str | None
+    start_time: str | None
+    club: str | None
+    club_id: Any | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -124,7 +124,7 @@ class Activity:
         return self.type == "GYM_VISIT"
 
     @classmethod
-    def from_api(cls, date: str, payload: dict[str, Any]) -> "Activity":
+    def from_api(cls, date: str, payload: dict[str, Any]) -> Activity:
         """Build an :class:`Activity` from one activities-feed entry."""
         return cls(
             date=date,
@@ -167,7 +167,7 @@ class Invoice:
         return ", ".join(line.description for line in self.lines) or self.title
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "Invoice":
+    def from_api(cls, payload: dict[str, Any]) -> Invoice:
         """Build an :class:`Invoice` from one portal transaction.
 
         The portal reports charges as negative amounts, so the sign is flipped.
@@ -204,18 +204,18 @@ def _portal_date(text: str) -> Date:
 class BodyMeasurement:
     """A body-composition measurement from an in-club scale / InBody."""
 
-    date: Optional[str]
-    weight: Optional[float]
-    fat: Optional[float]
-    muscle: Optional[float]
-    bone: Optional[float]
-    water: Optional[float]
-    height: Optional[float]
-    id: Optional[Any] = None
+    date: str | None
+    weight: float | None
+    fat: float | None
+    muscle: float | None
+    bone: float | None
+    water: float | None
+    height: float | None
+    id: Any | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "BodyMeasurement":
+    def from_api(cls, payload: dict[str, Any]) -> BodyMeasurement:
         """Build a :class:`BodyMeasurement` from one measurement record."""
         return cls(
             date=payload.get("date"),
@@ -234,15 +234,15 @@ class BodyMeasurement:
 class Badge:
     """An earned achievement badge."""
 
-    name: Optional[str]
-    type: Optional[str]
-    threshold: Optional[Any]
-    earned_at: Optional[str]
-    read_at: Optional[str] = None
+    name: str | None
+    type: str | None
+    threshold: Any | None
+    earned_at: str | None
+    read_at: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "Badge":
+    def from_api(cls, payload: dict[str, Any]) -> Badge:
         """Build a :class:`Badge` from one badges-endpoint entry."""
         badge = (payload or {}).get("badge") or {}
         return cls(
@@ -259,13 +259,13 @@ class Badge:
 class Streak:
     """The member's current visit streak (consecutive weeks with a check-in)."""
 
-    weeks: Optional[int]
-    next_badge_at: Optional[int] = None
-    last_increment: Optional[str] = None
+    weeks: int | None
+    next_badge_at: int | None = None
+    last_increment: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "Streak":
+    def from_api(cls, payload: dict[str, Any]) -> Streak:
         """Build a :class:`Streak` from the ``/badges/progress`` payload."""
         payload = payload or {}
         progress = payload.get("progress")
@@ -282,18 +282,18 @@ class Streak:
 class Workout:
     """A workout from the Basic-Fit content library."""
 
-    id: Optional[str]
-    name: Optional[str]
-    description: Optional[str]
-    duration_min: Optional[int]
-    mets: Optional[float]
-    format: Optional[str]
+    id: str | None
+    name: str | None
+    description: str | None
+    duration_min: int | None
+    mets: float | None
+    format: str | None
     body_parts: list[str] = field(default_factory=list)
     equipment: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "Workout":
+    def from_api(cls, payload: dict[str, Any]) -> Workout:
         """Build a :class:`Workout` from a Contentful workout item."""
         duration = payload.get("duration")
         return cls(
@@ -313,23 +313,23 @@ class Workout:
 class Recipe:
     """A recipe (with macros) from the Basic-Fit content library."""
 
-    id: Optional[str]
-    name: Optional[str]
-    description: Optional[str]
-    kcal: Optional[float]
-    protein_g: Optional[float]
-    carbs_g: Optional[float]
-    fat_g: Optional[float]
-    serves: Optional[float]
-    prep_min: Optional[int]
-    total_min: Optional[int]
-    difficulty: Optional[str]
+    id: str | None
+    name: str | None
+    description: str | None
+    kcal: float | None
+    protein_g: float | None
+    carbs_g: float | None
+    fat_g: float | None
+    serves: float | None
+    prep_min: int | None
+    total_min: int | None
+    difficulty: str | None
     meal_types: list[str] = field(default_factory=list)
     diets: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "Recipe":
+    def from_api(cls, payload: dict[str, Any]) -> Recipe:
         """Build a :class:`Recipe` from a Contentful recipe item."""
         prep = payload.get("prepTime")
         total = payload.get("totalTime")
@@ -365,7 +365,7 @@ class ClubBusyness:
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_api(cls, busyness_data: Any) -> Optional["ClubBusyness"]:
+    def from_api(cls, busyness_data: Any) -> ClubBusyness | None:
         """Build from Contentful ``busynessData``; ``None`` when it holds nothing.
 
         The payload maps a weekday name to ``{"0": value, ..., "23": value}``.
@@ -383,11 +383,11 @@ class ClubBusyness:
         weekly_peak = max(max(hours.values()) for hours in profile.values())
         return cls(profile=profile, weekly_peak=weekly_peak, raw=busyness_data)
 
-    def value_at(self, moment: datetime) -> Optional[int]:
+    def value_at(self, moment: datetime) -> int | None:
         """Return the value for ``moment``'s weekday and hour, as given."""
         return self.profile.get(moment.weekday(), {}).get(moment.hour)
 
-    def relative_at(self, moment: datetime) -> Optional[float]:
+    def relative_at(self, moment: datetime) -> float | None:
         """Return the value at ``moment`` as a percentage of the weekly peak."""
         value = self.value_at(moment)
         if value is None or self.weekly_peak == 0:
@@ -398,14 +398,14 @@ class ClubBusyness:
         """Return ``(hour, value)`` pairs for ``weekday`` (Monday=0), by hour."""
         return sorted(self.profile.get(weekday, {}).items())
 
-    def busiest_hour(self, moment: datetime) -> Optional[int]:
+    def busiest_hour(self, moment: datetime) -> int | None:
         """Return the busiest hour from ``moment``'s hour to the end of its day."""
         remaining = self._remaining_hours(moment)
         if not remaining:
             return None
         return max(remaining, key=lambda hour_value: hour_value[1])[0]
 
-    def quietest_hour(self, moment: datetime) -> Optional[int]:
+    def quietest_hour(self, moment: datetime) -> int | None:
         """Return the quietest hour from ``moment``'s hour on, skipping zeros."""
         remaining = [pair for pair in self._remaining_hours(moment) if pair[1] > 0]
         if not remaining:
@@ -420,27 +420,27 @@ class ClubBusyness:
 class Club:
     """A Basic-Fit club/location."""
 
-    id: Optional[str]
-    club_id: Optional[str]
-    name: Optional[str]
-    display_name: Optional[str]
-    city: Optional[str]
-    address: Optional[str]
-    postal_code: Optional[str]
-    country: Optional[str]
-    closed: Optional[bool]
-    kp_number: Optional[str] = None
+    id: str | None
+    club_id: str | None
+    name: str | None
+    display_name: str | None
+    city: str | None
+    address: str | None
+    postal_code: str | None
+    country: str | None
+    closed: bool | None
+    kp_number: str | None = None
     services: list[str] = field(default_factory=list)
-    busyness: Optional[dict[str, Any]] = None
+    busyness: dict[str, Any] | None = None
     raw: dict[str, Any] = field(default_factory=dict)
-    hours: Optional[dict[str, Any]] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    closure_type: Optional[str] = None
-    reopen_date: Optional[str] = None
+    hours: dict[str, Any] | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    closure_type: str | None = None
+    reopen_date: str | None = None
 
     @classmethod
-    def from_api(cls, payload: dict[str, Any]) -> "Club":
+    def from_api(cls, payload: dict[str, Any]) -> Club:
         """Build a :class:`Club` from a Contentful club item."""
         location = payload.get("location") or {}
         hours = payload.get("hours")
@@ -466,11 +466,11 @@ class Club:
         )
 
     @property
-    def busyness_profile(self) -> Optional[ClubBusyness]:
+    def busyness_profile(self) -> ClubBusyness | None:
         """The parsed weekly busyness profile, or ``None`` without data."""
         return ClubBusyness.from_api(self.busyness)
 
-    def is_open_at(self, moment: datetime) -> Optional[bool]:
+    def is_open_at(self, moment: datetime) -> bool | None:
         """Return whether the club is open at ``moment`` (club local time).
 
         ``None`` means the opening hours are unknown. A day without a readable
@@ -499,7 +499,7 @@ class ClubPage:
     skip: int = 0
 
     @property
-    def next_skip(self) -> Optional[int]:
+    def next_skip(self) -> int | None:
         """The ``skip`` of the next page, or ``None`` on the last page."""
         shown = self.skip + len(self.clubs)
         return shown if self.clubs and shown < self.total else None
@@ -537,7 +537,7 @@ def _open_intervals(intervals: Any) -> list[tuple[int, int]]:
     return readable
 
 
-def _minute_of_day(clock: Any) -> Optional[int]:
+def _minute_of_day(clock: Any) -> int | None:
     """Parse ``"HH:MM"`` (``"24:00"`` included) into minutes since midnight."""
     hour_text, separator, minute_text = str(clock or "").partition(":")
     hour, minute = _int(hour_text), _int(minute_text)
@@ -549,14 +549,14 @@ def _minute_of_day(clock: Any) -> Optional[int]:
     return minutes
 
 
-def _int(text: Any) -> Optional[int]:
+def _int(text: Any) -> int | None:
     try:
         return int(text)
     except (TypeError, ValueError):
         return None
 
 
-def _text(value: Any) -> Optional[str]:
+def _text(value: Any) -> str | None:
     return None if value is None or value == "" else str(value)
 
 
